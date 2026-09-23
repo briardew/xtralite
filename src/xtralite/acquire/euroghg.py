@@ -109,13 +109,25 @@ def acquire(jdnow, **xlargs):
                 'available for GOSAT & GOSAT2 CH4\n')
             return xlargs
         if satlo == 'gosat':
-            if ver == '*': ver = 'v9.0r'
-            ardir = 'gosat/data/ch4/nceov1.0/CH4_GOS_OCPR'
-            fhead = 'UoL-GHG-L2-' + varup + '-GOSAT-OCPR-'
+            if ver == '*': ver = 'v10.0r'
+
+            # Make check robust across v10, v10r, v10.0, etc.
+            if  ver.removesuffix('r').removesuffix('.0') == 'v10':
+                ardir = 'gosat/data/ch4/UoL_gosat1_v10/CH4_GOSAT_OCPR/v10.0'
+                fhead = 'UoL-GHG-L2-' + varup + '-GOSAT-OCPR-'
+            else:
+                ardir = 'gosat/data/ch4/nceov1.0/CH4_GOS_OCPR'
+                fhead = 'UoL-GHG-L2-' + varup + '-GOSAT-OCPR-'
         elif satlo == 'gosat2':
-            if ver == '*': ver = 'v1.0r'
-            ardir = 'gosat/data/ch4/nceov1.0/CH4_GO2_OCPR'
-            fhead = 'EOCIS-GHG-L2-' + varup + '-GOSAT2-OCPR-'
+            if ver == '*': ver = 'v2.0r'
+
+            # Make check robust across v2, v2r, v2.0, etc.
+            if ver.removesuffix('r').removesuffix('.0') == 'v2':
+                ardir = 'gosat/data/ch4/UoL_gosat2_v2/CH4_GOSAT2_OCPR/v2.0'
+                fhead = 'UoL-GHG-L2-' + varup + '-GOSAT2-OCPR-'
+            else:
+                ardir = 'gosat/data/ch4/nceov1.0/CH4_GO2_OCPR'
+                fhead = 'EOCIS-GHG-L2-' + varup + '-GOSAT2-OCPR-'
 
     elif modlo == 'iup':
         if satlo not in ['gosat', 'gosat2']:
@@ -162,10 +174,16 @@ def acquire(jdnow, **xlargs):
         outdir = path.join(xlargs['daily'], 'Y'+yrget)
         makedirs(outdir, exist_ok=True)
 
-        fname = fhead + dget + '-' + ver[:-1] + '_NRT' + xlargs['ftail']
+        fget = fhead + dget + '-' + ver[:-1] + '_NRT' + xlargs['ftail']
         pout = call(['curl', '--fail', '--netrc-file', fnrc,
-            (SERVE + '/' + ardir + '/' + yrget + '/' + moget + '/' + fname),
+            (SERVE + '/' + ardir + '/' + yrget + '/' + moget + '/' + fget),
             '--output', path.join(outdir, fname)])
+    # Probably everything needs to be moved to this, but baby steps
+    elif modlo in ['leic', 'uol', 'ocpr']:
+        fget = fhead + dget + '-f' + ver.removesuffix('r') + xlargs['ftail']
+        pout = call(['wget', '--no-check-certificate'] + wgargs +
+            [SERVE + '/' + ardir + '/' + yrget + '/' + fget,
+            '-P', path.join(xlargs['daily'], 'Y'+yrget)])
     else:
         pout = call(['wget', '--no-check-certificate'] + wgargs +
             [SERVE + '/' + ardir + '/' + yrget + '/', '-A', fget,

@@ -79,12 +79,20 @@ def setup(jdnow, **xlargs):
         verin  = 'V1.2.1'
         verget = 'CDR_' + verin
         if satup[-1] == 'B':
-            if datetime(2024, 1, 1) <= jdnow:
+            if datetime(2026, 8,18) <= jdnow:
+                ver    = 'v6.8.0f'
+                verin  = 'V6.8.0'
+                verget = 'ICDR_' + verin
+            elif datetime(2024, 1, 1) <= jdnow:
                 ver    = 'v6.7.1f'
                 verin  = 'V6.7.1'
                 verget = 'ICDR_' + verin
         elif satup[-1] == 'C':
-            if datetime(2023, 3,31) <= jdnow:
+            if datetime(2026, 8,18) <= jdnow:
+                ver    = 'v6.8.0f'
+                verin  = 'V6.8.0'
+                verget = 'ICDR_' + verin
+            elif datetime(2023, 3,31) <= jdnow:
                 ver    = 'v6.7.1f'
                 verin  = 'V6.7.1'
                 verget = 'ICDR_' + verin
@@ -110,8 +118,11 @@ def setup(jdnow, **xlargs):
     xlargs['fhout'] = mod + '_' + var + '_' + sat + '_' + ver + '.'
 #   xlargs['ardir'] = ('iasi' + sat[-1].lower() + 'l2/' +
 #       'iasi_' + var.lower() + '/' + verin)
+#   xlargs['ardir'] = ('thredds/fileServer/IASI/L2/' + var.upper() + '/METOP-' +
+#       sat[-1].upper() + '_2')
+    # They keep changing this, I don't know what to say
     xlargs['ardir'] = ('thredds/fileServer/IASI/L2/' + var.upper() + '/METOP-' +
-        sat[-1].upper() + '_2')
+        sat[-1].upper())
     xlargs['wgargs'] = ['-N', '-c']
 
     if '*' not in var: xlargs['translate'] = translate[var.lower()]
