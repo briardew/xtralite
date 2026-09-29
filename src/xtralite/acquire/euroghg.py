@@ -109,20 +109,26 @@ def acquire(jdnow, **xlargs):
                 'available for GOSAT & GOSAT2 CH4\n')
             return xlargs
         if satlo == 'gosat':
-            if ver == '*': ver = 'v10.0r'
+            if ver == '*': ver = 'v10'
 
-            # Make check robust across v10, v10r, v10.0, etc.
-            if  ver.removesuffix('r').removesuffix('.0') == 'v10':
+            # Make check robust across v10, v10f, v10r, v10.0, etc.
+            # Note: JAXA does not reprocess radiances, so f vs r is meaningless
+            vtrim = ver.removesuffix('r').removesuffix('f').removesuffix('.0')
+
+            if vtrim == 'v10':
                 ardir = 'gosat/data/ch4/UoL_gosat1_v10/CH4_GOSAT_OCPR/v10.0'
                 fhead = 'UoL-GHG-L2-' + varup + '-GOSAT-OCPR-'
             else:
                 ardir = 'gosat/data/ch4/nceov1.0/CH4_GOS_OCPR'
                 fhead = 'UoL-GHG-L2-' + varup + '-GOSAT-OCPR-'
         elif satlo == 'gosat2':
-            if ver == '*': ver = 'v2.0r'
+            if ver == '*': ver = 'v2'
 
-            # Make check robust across v2, v2r, v2.0, etc.
-            if ver.removesuffix('r').removesuffix('.0') == 'v2':
+            # Make check robust across v2, v2f, v2r, v2.0, etc.
+            # Note: JAXA does not reprocess radiances, so f vs r is meaningless
+            vtrim = ver.removesuffix('r').removesuffix('f').removesuffix('.0')
+
+            if vtrim == 'v2':
                 ardir = 'gosat/data/ch4/UoL_gosat2_v2/CH4_GOSAT2_OCPR/v2.0'
                 fhead = 'UoL-GHG-L2-' + varup + '-GOSAT2-OCPR-'
             else:
@@ -180,7 +186,10 @@ def acquire(jdnow, **xlargs):
             '--output', path.join(outdir, fname)])
     # Probably everything needs to be moved to this, but baby steps
     elif modlo in ['leic', 'uol', 'ocpr']:
-        fget = fhead + dget + '-f' + ver.removesuffix('r') + xlargs['ftail']
+        vget = ver.removesuffix('r').removesuffix('f')
+        if '.' not in vget: vget = vget + '.0'
+
+        fget = fhead + dget + '-f' + vget + xlargs['ftail']
         pout = call(['wget', '--no-check-certificate'] + wgargs +
             [SERVE + '/' + ardir + '/' + yrget + '/' + fget,
             '-P', path.join(xlargs['daily'], 'Y'+yrget)])
