@@ -44,7 +44,7 @@ def setup(jdnow, **xlargs):
     # Parse name into satellite, version, etc.
     name = xlargs['name']
     isat = name.rfind('_')
-    if isat == -1: isat = len(name)
+    isat = len(name) if isat == -1 else isat
     sat = name[:isat].lower().replace('-', '')
     ver = name[isat+1:]
 
@@ -53,32 +53,33 @@ def setup(jdnow, **xlargs):
 
     # Apply default version if unspecified
     if len(ver) == 0:
-        if sat == 'gosat': ver = 'v11'
-        if sat == 'oco2':  ver = 'v11.2r'
-        if sat == 'oco3':  ver = 'v11r'
+        if sat == 'gosat':
+            ver = 'v11'
+        elif sat == 'oco2':
+            ver = 'v11.2r'
+        elif sat == 'oco3':
+            ver = 'v11r'
 
     xlargs['sat'] = sat
     xlargs['sax'] = sax
     xlargs['ver'] = ver
 
     # Build directory names
-    head  = xlargs.get('head',  'data')
     daily = xlargs.get('daily', '*')
     prep  = xlargs.get('prep',  '*')
     chunk = xlargs.get('chunk', '*')
 
     if '*' in daily:
-        xlargs['daily'] = path.join(head, 'acos', f'{sat}_{ver}_daily')
+        xlargs['daily'] = path.join(xlargs['head'], 'acos', f'{sat}_{ver}_daily')
  
     chops = xlargs['daily'].rsplit('_daily', 1)
-    if len(chops) == 1: chops = chops + ['']
+    if len(chops) == 1:
+        chops = chops + ['']
 
     if '*' in prep:
         xlargs['prep'] = '_prep'.join(chops)
 
-    if xlargs.get('codas',False) and '*' in chunk:
-        chops = xlargs['daily'].rsplit('_daily', 1)
-        if len(chops) == 1: chops = chops + ['']
+    if '*' in chunk:
         xlargs['chunk'] = '_chunks'.join(chops)
 
     # OCO-2 v##.# denotes the FORWARD stream, while v##.#r is REPROCESSED
@@ -92,8 +93,7 @@ def setup(jdnow, **xlargs):
     xlargs['recdim'] = 'sounding_id'
     xlargs['tname']  = 'sounding_time'
 
-    if sat[:5] == 'gosat': xlargs['translate']  = translate.gosat
-    if sat[:3] == 'oco':   xlargs['translate']  = translate.oco
+    xlargs['translate'] = translate.gosat if sat[:5] == 'gosat' else translate.oco
 
     return xlargs
 
@@ -120,7 +120,7 @@ def prep(fname, sat, ver):
         DOFOOT = False					# Do footprint correction?
 
     # Diagnostic output
-    print('\nPreparing as: ' + fname)
+    print(f'Preparing {fname}')
     print('---')
     print('Applying the following modifications:')
 
@@ -140,7 +140,8 @@ def prep(fname, sat, ver):
 
     ibad = np.logical_and(uncs[:] < UNCTHR, flags[:] == 0)
     sbad = sids[ibad]
-    for ss in sbad: print('   * Uncertainty flag for sounding #' + str(ss))
+    for ss in sbad:
+        print('   * Uncertainty flag for sounding #' + str(ss))
     flags[ibad] = 1
 
     if QCSNOW:
@@ -188,7 +189,6 @@ def prep(fname, sat, ver):
 
     ncf.close()
 
-    print('')
     return None
 
 
@@ -213,8 +213,8 @@ def acquire(jdnow, **xlargs):
     verget = ver[1:]
     # Special treatement for ACOS to allow for ver = 11r, 11.0, etc.
     if sax == 'acos':
-        if verget[-1] == 'r': verget = verget[:-1]
-        if '.' not in verget: verget = verget + '.0'
+        verget = verget[:-1] if verget[-1] == 'r' else verget
+        verget = verget + '.0' if '.' not in verget else verget
 
     # Wrap download in a few tries in case of connection issues
     for nn in range(MAXTRIES):
@@ -243,6 +243,7 @@ def acquire(jdnow, **xlargs):
     files = [path.join(dirget, url.split('/')[-1]) for url in urls]
     with requests.Session() as ss:
         for url, file in zip(urls, files):
+            print(f'Acquiring {file}')
             for nn in range(MAXTRIES):
                 try:
                     if not path.isfile(file) or xlnow['repro']:

@@ -180,7 +180,9 @@ def chunk(jdnow, **xlargs):
     dprv = str(jdprv.year) + str(jdprv.month).zfill(2) + str(jdprv.day).zfill(2)
     dnxt = str(jdnxt.year) + str(jdnxt.month).zfill(2) + str(jdnxt.day).zfill(2)
 
-    DIRIN = path.join(xlargs['prep'], 'Y' + str(jdnow.year))
+    prep = xlargs.get('prep', '*')
+    prep = xlargs['daily'] if '*' in prep else prep
+    DIRIN = path.join(prep, 'Y' + str(jdnow.year))
 
     flist = glob(path.join(DIRIN, FHEAD + dget + '*' + FTAIL))
     ftr = path.join(xlargs['chunk'], FHOUT + dnow + '.trans' + FTOUT)
@@ -193,7 +195,6 @@ def chunk(jdnow, **xlargs):
         # Use newest matching file for input (may be different versions)
         fin = sorted(flist, key=path.getmtime)[-1]
 
-        print('* Processing  ' + path.basename(fin))
         makedirs(xlargs['chunk'], exist_ok=True)
 
         # Convert data to standard format

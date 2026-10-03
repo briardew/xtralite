@@ -3,7 +3,6 @@
 # Original code by Hannah Zafar, edits by Brad Weir
 
 import requests
-#import json
 import pandas as pd
 import sys
 from os import path, makedirs
@@ -12,6 +11,7 @@ import argparse
 import re
 from datetime import datetime, timedelta
 from netrc import netrc
+
 
 VARLIST = ['ch4', 'co', 'hcho', 'so2', 'no2', 'o3']
 MODELIST = ['RPRO', 'OFFL', 'NRTI']
@@ -30,11 +30,13 @@ PASSEXS = (
 token_url = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token'
 search_url = 'https://catalogue.dataspace.copernicus.eu/odata/v1/Products'
 
+
 def get_date(ss) -> datetime:
     try:
         return datetime.strptime(ss, '%Y-%m-%d')
     except ValueError:
         raise argparse.ArgumentTypeError(f'Invalid date format: "{ss}"')
+
 
 def get_tokens(username: str, password: str) -> tuple[str, str]:
     auth_data = {'client_id':'cdse-public', 'username':username,
@@ -54,6 +56,7 @@ def get_tokens(username: str, password: str) -> tuple[str, str]:
 
     return response.json()['access_token'], response.json()['refresh_token']
 
+
 def refresh_access_token(refresh_token: str) -> str:
     auth_data = {'client_id':'cdse-public', 'refresh_token':refresh_token,
         'grant_type': 'refresh_token'}
@@ -71,6 +74,7 @@ def refresh_access_token(refresh_token: str) -> str:
     print('Refresh token retrieved')
 
     return response.json()['access_token']
+
 
 def get_orbits(var: str, today: datetime, mode=None, ver=DEFVER):
     product = 'L2__' + var.upper() + '_'*(6 - len(var))
@@ -134,6 +138,7 @@ def get_orbits(var: str, today: datetime, mode=None, ver=DEFVER):
                 'Products(' + ids0[nn] + ')/$value')
 
     return titles, urls
+
 
 def download(var: str, date: datetime, mode=None, ver=DEFVER, dirout=DEFOUT):
     # Obtain token

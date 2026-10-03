@@ -42,17 +42,16 @@ def build(**xlargs):
 
     xlargs = obsmod.setup(xlargs['jdbeg'], **xlargs)
 
-    # Need to sort out defaults a little better
-    xlargs['head'] = xlargs.get('head', 'data')
-
     # Diagnostic output
     daily = xlargs.get('daily', '*')
     prep  = xlargs.get('prep',  '*')
     chunk = xlargs.get('chunk', '*')
 
-    print('Acquiring daily files in ' + daily)
-    if prep != daily: print('Preparing files in ' + prep)
-    if xlargs.get('codas',False): print('Chunking files in ' + chunk)
+    print(f'Acquiring files in {daily}')
+    if prep != daily:
+        print(f'Preparing files in {prep}')
+    if xlargs.get('codas', False):
+        print(f'Chunking  files in {chunk}')
     print('from ' + xlargs['beg'] + ' to ' + xlargs['end'])
     print('')
     print('OMP_NUM_THREADS = ' + getenv('OMP_NUM_THREADS'))
@@ -111,9 +110,10 @@ def build(**xlargs):
         xlargs = obsmod.setup(jdnow, **xlargs)
         xlargs = obsmod.acquire(jdnow, **xlargs)
 
-        if xlargs.get('codas',False):
+        if xlargs.get('codas', False):
             chops = xlargs['daily'].rsplit('_daily', 1)
-            if len(chops) == 1: chops = chops + ['']
+            if len(chops) == 1:
+                chops = chops + ['']
             xlargs['chunk'] = '_chunks'.join(chops)
 
             chunker.chunk(jdnow, **xlargs)

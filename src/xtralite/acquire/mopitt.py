@@ -1,6 +1,6 @@
-'''
+"""
 MOPITT support for xtralite
-'''
+"""
 # Copyright 2022-2023 Brad Weir <briardew@gmail.com>. All rights reserved.
 # Licensed under the Apache License 2.0, which can be obtained at
 # http://www.apache.org/licenses/LICENSE-2.0
@@ -11,32 +11,33 @@ MOPITT support for xtralite
 # Todo:
 # * This version still cannot take a version string, e.g., mopitt_tir_v7
 # * This version still will choke if var is *
-#===============================================================================
+# ===============================================================================
 
 import sys
-from os import path
-from subprocess import call
-from datetime import datetime, timedelta
+from os import path, makedirs
+from datetime import datetime
+from time import sleep
+import earthaccess
+import requests
 
-VERBOSE = True
-DEBUG   = True
 
-VNUMDEF  = 9
-VERDEF   = 'v' + str(VNUMDEF) + 'r'
-modname  = 'mopitt'
-varlist  = ['tir', 'nir']
-satlist  = ['terra']
-satday0  = [datetime(2000, 3, 1)]
+VNUMDEF = 10
+VERDEF = 'v' + str(VNUMDEF) + 'r'
+modname = 'mopitt'
+varlist = ['tir', 'nir']
+satlist = ['terra']
+satday0 = [datetime(2000, 3, 1)]
 namelist = [modname + '_' + vv for vv in varlist]
 
-# This date determines when to switch to the forward stream. Notes:
-#    1. Retrospective data lags the present by about a year
-#    2. Forward stream data is archived for at least a few years
-#    3. Changing this date will affect reproducibility
-JDNRT = datetime(2024,11,11)			# Value on 2025-05-31, suggest changing when it gets to 2025-01-01
+MAXTRIES = 10
+SLEEPLEN = 60
+PASSEXS = (
+    requests.exceptions.HTTPError,
+    requests.exceptions.SSLError,
+    requests.exceptions.ReadTimeout,
+    requests.exceptions.ConnectTimeout,
+)
 
-#SERVE = 'https://l5ftl01.larc.nasa.gov/ops/misrl2l3/MOPITT'
-SERVE = 'https://asdc.larc.nasa.gov/data/MOPITT'
 
 def setup(jdnow, **xlargs):
     from xtralite.acquire import default
@@ -54,50 +55,82 @@ def setup(jdnow, **xlargs):
     # Fill unspecified version with default and
     # flip to forward stream based on date
     ver = xlargs['ver']
-    if ver == '*': ver = VERDEF
-    if ver == VERDEF and JDNRT <= jdnow: ver = 'v' + str(100+VNUMDEF) + 'f'
+    if ver == '*':
+        ver = VERDEF
     xlargs['ver'] = ver
 
     # Fill directory and filename templates (needs improvement)
-    var  = xlargs['var']
+    var = xlargs['var']
     head = xlargs['head']
 
-    daily = path.join(head, mod, var + '_' + ver + '_daily')
-    chunk = path.join(head, mod, var + '_' + ver + '_chunks')
+    daily = path.join(head, mod, f'{var}_{ver}_daily')
+    chunk = path.join(head, mod, f'{var}_{ver}_chunks')
     xlargs['daily'] = daily
-    xlargs['prep']  = daily
+    xlargs['prep'] = daily
     xlargs['chunk'] = chunk
 
-    xlargs['fhout'] = mod + '_' + var + '_' + ver + '.'
-    xlargs['fhead'] = 'MOP02' + var[0].upper() + '-'
+    xlargs['fhout'] = f'{mod}_{var}_{ver}.'
+    xlargs['fhead'] = f'MOP02{var[0].upper()}-'
     xlargs['translate'] = lambda fin, ftr: translate(fin, ftr, var)
 
     return xlargs
 
-# What if it were just called like
-# import mopitt
-# mopitt.acquire(datetime(2020, 1, 1), 'mopitt_terra_tir')
-#
-# import euroghg
-# euroghg.acquire(datetime(2020, 1, 1), 'leic_ch4_v9')
+
 def acquire(jdnow, **xlargs):
-    xlargs = setup(jdnow, **xlargs)
-    ver = xlargs['ver']
-    var = xlargs['var']
+    xlnow = setup(jdnow, **xlargs)
+    ver = xlnow['ver']
 
     # Download
     year = str(jdnow.year)
-    date = year + str(jdnow.month).zfill(2) + str(jdnow.day).zfill(2)
-    fwild = '*-' + date + '-*' + xlargs['ftail']
-    ardir = 'MOP02' + var[0].upper() + '.' + ver[1:-1].zfill(3)
+    dirget = path.join(xlargs['daily'], f'Y{year}')
 
-    cmd = (['wget', '--load-cookies', path.expanduser('~/.urs_cookies'),
-        '--save-cookies', path.expanduser('~/.urs_cookies'),
-        '--auth-no-challenge=on', '--keep-session-cookies',
-        '--content-disposition'] + xlargs['wgargs'] +
-        [SERVE + '/' + ardir + '/' + jdnow.strftime('%Y.%m.%d') + '/',
-        '-A', fwild, '-P', path.join(xlargs['daily'], 'Y'+year)])
-    if VERBOSE: print(' '.join(cmd))
-    pout = call(cmd)        
+    shorty = xlnow['fhead'][:-1]
+    granny = xlnow['fhead'] + f'{jdnow:%Y%m%d}-*'
 
-    return xlargs
+    # This could be more robust, but I'm not sure v109f exists anymore
+    verget = ver[1:-1]
+
+    # Wrap download in a few tries in case of connection issues
+    for nn in range(MAXTRIES):
+        try:
+            earthaccess.login(strategy='netrc')
+            results = earthaccess.search_data(
+                short_name=shorty, version=verget, granule_name=granny
+            )
+            urls = []
+            for rr in results:
+                urls += rr.data_links()
+
+            if len(urls) == 0:
+                return xlnow
+
+            # This croaks (because of parallelism?), resort to requests instead below
+            # files = earthaccess.download(urls, dirget)
+            break
+        except PASSEXS as e:
+            print(f'{type(e).__name__}: {e}', file=sys.stderr)
+            sleep(SLEEPLEN)
+        except Exception:
+            raise
+
+    # Use requests for download since earthaccess croaks
+    makedirs(dirget, exist_ok=True)
+    files = [path.join(dirget, url.split('/')[-1]) for url in urls]
+    with requests.Session() as ss:
+        for url, file in zip(urls, files):
+            print(f'Acquiring {file}')
+            for nn in range(MAXTRIES):
+                try:
+                    if not path.isfile(file) or xlnow['repro']:
+                        response = ss.get(url, stream=True, timeout=60)
+                        response.raise_for_status()
+                        with open(file, 'wb') as fid:
+                            fid.write(response.content)
+                    break
+                except PASSEXS as e:
+                    print(f'{type(e).__name__}: {e}', file=sys.stderr)
+                    sleep(SLEEPLEN)
+                except Exception:
+                    raise
+
+    return xlnow

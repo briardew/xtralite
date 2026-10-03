@@ -53,15 +53,14 @@ def setup(jdnow, **xlargs):
     xlargs['ver'] = ver
 
     # Build directory names (can be templates for now)
-    xlargs['head'] = xlargs.get('head', 'data')
-    daily = path.join(xlargs['head'], mod, var, sat + '_' + ver + '_daily')
-    chunk = path.join(xlargs['head'], mod, var, sat + '_' + ver + '_chunks')
+    daily = path.join(xlargs['head'], mod, var, f'{sat}_{ver}_daily')
+    chunk = path.join(xlargs['head'], mod, var, f'{sat}_{ver}_chunks')
     if '*' in xlargs.get('daily', '*'): xlargs['daily'] = daily
     if '*' in xlargs.get('prep',  '*'): xlargs['prep']  = daily
     if '*' in xlargs.get('chunk', '*'): xlargs['chunk'] = chunk
 
     # Build filename variables (can be templates for now)
-    fhead = mod + '_' + var + '_' + sat + '_' + ver + '.'
+    fhead = f'{mod}_{var}_{sat}_{ver}.'
     if '*' in xlargs.get('fhead', '*'): xlargs['fhead'] = fhead
     if '*' in xlargs.get('fhout', '*'): xlargs['fhout'] = fhead
 
