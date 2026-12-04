@@ -64,8 +64,9 @@ def acquire(jdnow, **xlargs):
 
     modlo = mod.lower()
     varlo = var.lower()
-    satlo = sat.lower()
     varup = var.upper()
+    satlo = sat.lower()
+    satup = sat.upper()
 
     # Greedy match all SCIAMACHY abbreviations
     if satlo[:3] == 'sci':
@@ -118,32 +119,20 @@ def acquire(jdnow, **xlargs):
             return xlnow
         if satlo == 'gosat':
             if ver == '*':
-                ver = 'v10'
-
-            # Make check robust across v10, v10f, v10r, v10.0, etc.
-            # Note: JAXA does not reprocess radiances, so f vs r is meaningless
-            vtrim = ver.removesuffix('r').removesuffix('f').removesuffix('.0')
-
-            if vtrim == 'v10':
-                ardir = 'gosat/data/ch4/UoL_gosat1_v10/CH4_GOSAT_OCPR/v10.0'
-                fhead = 'UoL-GHG-L2-' + varup + '-GOSAT-OCPR-'
-            else:
-                ardir = 'gosat/data/ch4/nceov1.0/CH4_GOS_OCPR'
-                fhead = 'UoL-GHG-L2-' + varup + '-GOSAT-OCPR-'
+                ver = 'v11'
         elif satlo == 'gosat2':
             if ver == '*':
-                ver = 'v2'
+                ver = 'v3'
 
-            # Make check robust across v2, v2f, v2r, v2.0, etc.
-            # Note: JAXA does not reprocess radiances, so f vs r is meaningless
-            vtrim = ver.removesuffix('r').removesuffix('f').removesuffix('.0')
+        # Make robust across v2, v2f, v2r, v2.0, etc.
+        # Note: JAXA does not reprocess radiances, so f vs r is meaningless
+        vtrim = ver.removesuffix('r').removesuffix('f').removesuffix('.0')
+        ardir = f'gosat/data/{varlo}/UoL_{satlo}_{vtrim}/CH4_{satup}_OCPR/{vtrim}.0'
+        fhead = f'UoL-GHG-L2-{varup}-{satup}-OCPR-'
 
-            if vtrim == 'v2':
-                ardir = 'gosat/data/ch4/UoL_gosat2_v2/CH4_GOSAT2_OCPR/v2.0'
-                fhead = 'UoL-GHG-L2-' + varup + '-GOSAT2-OCPR-'
-            else:
-                ardir = 'gosat/data/ch4/nceov1.0/CH4_GO2_OCPR'
-                fhead = 'EOCIS-GHG-L2-' + varup + '-GOSAT2-OCPR-'
+        # Special case to preserve GOSAT v9 (for now)
+        if satlo == 'gosat' and vtrim == 'v9':
+            ardir = 'gosat/data/ch4/nceov1.0/CH4_GOS_OCPR'
 
     elif modlo == 'iup':
         if satlo not in ['gosat', 'gosat2']:
