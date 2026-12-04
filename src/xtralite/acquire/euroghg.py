@@ -118,16 +118,18 @@ def acquire(jdnow, **xlargs):
                 'available for GOSAT & GOSAT2 CH4', file=sys.stderr)
             return xlnow
         if satlo == 'gosat':
+            satlx = 'gosat1'
             if ver == '*':
                 ver = 'v11'
         elif satlo == 'gosat2':
+            satlx = 'gosat2'
             if ver == '*':
                 ver = 'v3'
 
         # Make robust across v2, v2f, v2r, v2.0, etc.
         # Note: JAXA does not reprocess radiances, so f vs r is meaningless
         vtrim = ver.removesuffix('r').removesuffix('f').removesuffix('.0')
-        ardir = f'gosat/data/{varlo}/UoL_{satlo}_{vtrim}/CH4_{satup}_OCPR/{vtrim}.0'
+        ardir = f'gosat/data/{varlo}/UoL_{satlx}_{vtrim}/CH4_{satup}_OCPR/{vtrim}.0'
         fhead = f'UoL-GHG-L2-{varup}-{satup}-OCPR-'
 
         # Special case to preserve GOSAT v9 (for now)
