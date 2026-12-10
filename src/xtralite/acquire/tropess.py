@@ -12,77 +12,118 @@ TROPESS (AIRS, CrIS) support for xtralite
 #===============================================================================
 
 import sys
-from os import path
-from subprocess import call
-from datetime import datetime, timedelta
+from os import path, makedirs
+from datetime import datetime
+from time import sleep
+import earthaccess
+import requests
 
-SERVE = 'https://tropess.gesdisc.eosdis.nasa.gov/data/TROPESS_Standard'
 
 varlist = ['o3', 'co', 'ch4', 'nh3', 'pan', 'hdo']
 satlist = ['airs', 'cris-s', 'cris-1']
-# Ideally
-#satday0 = [datetime(2002, 5, 1), datetime(2011,10, 1), datetime(2017,11, 1)]
-# Actually
-satday0 = [datetime(2021, 1, 1), datetime(2021, 1, 1), datetime(2021, 1, 1)]
+satday0 = [datetime(2002, 8,30), datetime(2011,10, 1), datetime(2017,11, 1)]
 namelist = ['tropess_' + vv for vv in varlist]
 
-def setup(**xlargs):
+MAXTRIES = 10
+SLEEPLEN = 60
+PASSEXS = (
+    requests.exceptions.HTTPError,
+    requests.exceptions.SSLError,
+    requests.exceptions.ReadTimeout,
+    requests.exceptions.ConnectTimeout,
+)
+
+
+def setup(jdnow, **xlargs):
     from xtralite.acquire import default
     from xtralite.translate.tropess import translate
 
-#   Hack for now/only ver
-    xlargs['ver'] = xlargs.get('ver', 'v1f')
-
     xlargs['translate'] = translate
 
-    xlargs = default.setup(**xlargs)
+    # Apply default version if unspecified
+    if xlargs.get('ver', '*') == '*':
+        xlargs['ver'] = 'v1r'
+
+    xlargs = default.setup(jdnow, **xlargs)
 
     return xlargs
 
-def acquire(**xlargs):
-#   Get retrieval arguments
-    mod = xlargs.get('mod', '*')
-    var = xlargs.get('var', '*')
-    sat = xlargs.get('sat', '*')
-    ver = xlargs.get('ver', '*')
 
+def acquire(jdnow, **xlargs):
+    xlnow = setup(jdnow, **xlargs)
+
+    # Get retrieval arguments
+    mod = xlnow.get('mod', '*')
+    var = xlnow.get('var', '*')
+    sat = xlnow.get('sat', '*')
+    ver = xlnow.get('ver', '*')
+
+    varup = var.upper()
     satlo = sat.lower()
+    verxx = 'ORS' if ver[-1] == 'r' else 'FS'
 
-#   Set archive directory (ardir)
+    # Set archive directory (ardir)
     if satlo[:4] == 'airs':
-        ardir = 'TRPSDL2' + var.upper() + 'AIRSFS.' + ver[1]
-        fhead = 'TROPESS_AIRS-Aqua_L2_Standard_' + var.upper() + '_'
+        shorty = f'TRPSDL2{varup}AIRS{verxx}'
+        fhead = f'TROPESS_AIRS-Aqua_L2_Standard_{varup}_'
     elif satlo[:6] == 'cris-s':
-        ardir = 'TRPSDL2' + var.upper() + 'CRSFS.' + ver[1]
-        fhead = 'TROPESS_CrIS-SNPP_L2_Standard_' + var.upper() + '_'
-    elif satlo[:6] == 'cris-1':
-        ardir = 'TRPSDL2' + var.upper() + 'CRS' + sat[-1] + 'FS.' + ver[1]
-        fhead = 'TROPESS_CrIS-JPSS1_L2_Standard_' + var.upper() + '_'
+        shorty = f'TRPSDL2{varup}CRS{verxx}'
+        fhead = f'TROPESS_CrIS-SNPP_L2_Standard_{varup}_'
     else:
-        sys.stderr.write('*** ERROR *** Unsupported satellite (%s)\n\n' % sat)
-        sys.exit(2)
+        # Otherwise, assume cris-N
+        shorty = f'TRPSDL2{varup}CRS{sat[-1]}{verxx}'
+        fhead = f'TROPESS_CrIS-JPSS1_L2_Standard_{varup}_'
 
-    xlargs['fhead'] = fhead
-    xlargs['fhout'] = mod + '_' + var + '_' + sat + '_' + ver + '.'
+    xlnow['fhead'] = fhead
+    xlnow['fhout'] = mod + '_' + var + '_' + sat + '_' + ver + '.'
 
-#   Determine timespan
-    jdbeg = xlargs.get('jdbeg', min(satday0))
-    jdend = xlargs.get('jdend', datetime.now())
-    ndays = (jdend - jdbeg).days + 1
+    dirget = path.join(xlnow['daily'], f'Y{jdnow:%Y}')
 
-#   Download
-    wgargs = xlargs.get('wgargs', None)
-    for nd in range(ndays):
-        jdnow = jdbeg + timedelta(nd)
-        yrnow = str(jdnow.year)
-        dget = yrnow + str(jdnow.month).zfill(2) + str(jdnow.day).zfill(2)
-        fget = '*_' + dget + '_*' + xlargs['ftail']
+    verget = ver[1:]
+    verget = verget[:-1] if verget[-1].isalpha() else verget
+    verget = verget[:-2] if verget[-2:] == '.0' else verget
 
-        pout = call(['wget', '--load-cookies', path.expanduser('~/.urs_cookies'),
-            '--save-cookies', path.expanduser('~/.urs_cookies'),
-            '--auth-no-challenge=on', '--keep-session-cookies',
-            '--content-disposition'] + wgargs +
-            [SERVE + '/' + ardir + '/' + jdnow.strftime('%Y') + '/',
-            '-A', fget, '-P', xlargs['daily'] + '/Y' + yrnow])
+    # Wrap download in a few tries in case of connection issues
+    for nn in range(MAXTRIES):
+        try:
+            earthaccess.login(strategy='netrc')
+            results = earthaccess.search_data(short_name=shorty, version=verget,
+                granule_name=f'*{jdnow:%Y%m%d}*')
+            urls = []
+            for rr in results:
+                urls += rr.data_links()
 
-    return xlargs
+            if len(urls) == 0:
+                print(f'No file for {shorty} on {jdnow:%Y-%m-%d}')
+                return xlnow
+
+            # This croaks (because of parallelism?), resort to requests instead below
+            # files = earthaccess.download(urls, dirget)
+            break
+        except PASSEXS as e:
+            print(f'{type(e).__name__}: {e}', file=sys.stderr)
+            sleep(SLEEPLEN)
+        except Exception:
+            raise
+
+    # Use requests for download since earthaccess croaks
+    makedirs(dirget, exist_ok=True)
+    files = [path.join(dirget, url.split('/')[-1]) for url in urls]
+    with requests.Session() as ss:
+        for url, file in zip(urls, files):
+            print(f'Acquiring {file}')
+            for nn in range(MAXTRIES):
+                try:
+                    if not path.isfile(file) or xlnow['repro']:
+                        response = ss.get(url, stream=True, timeout=60)
+                        response.raise_for_status()
+                        with open(file, 'wb') as fid:
+                            fid.write(response.content)
+                    break
+                except PASSEXS as e:
+                    print(f'{type(e).__name__}: {e}', file=sys.stderr)
+                    sleep(SLEEPLEN)
+                except Exception:
+                    raise
+
+    return xlnow

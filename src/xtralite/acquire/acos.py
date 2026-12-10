@@ -203,7 +203,7 @@ def acquire(jdnow, **xlargs):
     yrget = str(jdnow.year-2000).zfill(2)
     dget = yrget + str(jdnow.month).zfill(2) + str(jdnow.day).zfill(2)
     fget = xlnow['fhead'] + dget + '_*' + xlnow['ftail']
-    dirget = path.join(xlargs['daily'], f'Y{yrnow}')
+    dirget = path.join(xlnow['daily'], f'Y{yrnow}')
 
     # OCO-2 v##.# denotes the FORWARD stream, while v##.#r is REPROCESSED
     # ACOS v##.# denotes the REPROCESSED stream
@@ -227,6 +227,7 @@ def acquire(jdnow, **xlargs):
                 urls += rr.data_links()
 
             if len(urls) == 0:
+                print(f'No file for {shorty} on {jdnow:%Y-%m-%d}')
                 return xlnow
 
             # This croaks (because of parallelism?), resort to requests instead below

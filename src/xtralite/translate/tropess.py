@@ -16,11 +16,15 @@ import numpy as np
 #import xarray as xr
 from xtralite.patches import xarray as xr
 
-PROUNIT = 'log10(mol/mol)'
+#PROUNIT = 'log10(mol/mol)'
+#LOGFUN = np.log10
+PROUNIT = 'ln(mol/mol)'
+LOGFUN = np.log
+
 OBSUNIT = 'mol/m^2'
 OBSCONV = 1.0E5/(9.80665*28.965)
 
-L10EXP = np.log10(np.exp(1.))
+REBASE = LOGFUN(np.exp(1.))
 
 FILLSING = np.float32(-999.)
 FILLINT  = np.int32(-999)
@@ -32,8 +36,8 @@ def translate(fin, ftr):
     dsobs = xr.open_dataset(fin, **{'group':'observation_ops'})
     ds = ds.assign(dsobs[['xa']])
 
-    ds = ds.rename({'target':'nsound', 'level':'navg', 'time':'time_offset',
-        'latitude':'lat', 'longitude':'lon', 'xa':'priorpro'})
+    ds = ds.rename({'target':'nsound', 'level':'navg', 'latitude':'lat',
+        'longitude':'lon'})
 
     # Assign averaging kernel edge dimension (nedge) and pressures (peavg)
     pbotin = ds['pressure'].values
@@ -62,7 +66,7 @@ def translate(fin, ftr):
     obspro = ds['x'].values
     obs = np.sum(pwf*obspro, axis=1)
 
-    priorpro = ds['priorpro'].values
+    priorpro = dsobs['xa'].values
     ## hack to deal with no missing/fill value
     priorpro[np.isnan(priorpro)] = np.finfo(priorpro.dtype).tiny
     priorobs = np.sum(pwf*priorpro, axis=1)
@@ -78,6 +82,9 @@ def translate(fin, ftr):
     ds = ds.assign(obs=('nsound', obs, {'units':OBSUNIT,
         'long_name':'Average column observation', '_FillValue':FILLSING,
         'missing_value':FILLSING}))
+    ds = ds.assign(priorpro=(('nsound','navg'), priorpro, {'units':OBSUNIT,
+        'long_name':'Profile a priori', '_FillValue':FILLSING,
+        'missing_value':FILLSING}))
     ds = ds.assign(priorobs=('nsound', priorobs, {'units':OBSUNIT,
         'long_name':'Average column a priori', '_FillValue':FILLSING,
         'missing_value':FILLSING}))
@@ -92,17 +99,17 @@ def translate(fin, ftr):
     ## Check averaging kernel transpose & correct log transform
     ## Should be both multiplying by obspro and dividing by ...?
     for ii in range(NAVG):
-        avgadd = pwf*avgkin[:,:,ii]*obspro/L10EXP
+        avgadd = pwf*avgkin[:,:,ii]*obspro/REBASE
 #       for jj in range(NAVG):
-#           avgadd[:,jj] = avgadd[:,jj]/priorpro[:,jj]*L10EXP
+#           avgadd[:,jj] = avgadd[:,jj]/priorpro[:,jj]*REBASE
         avgker = avgker + avgadd
 
     ds = ds.assign(avgker=(('nsound','navg'), avgker,
         {'units':OBSUNIT+' / '+PROUNIT, 'long_name':'Averaging kernel',
         '_FillValue':FILLSING, 'missing_value':FILLSING}))
 
-    # Convert prior profile from mol/mol to log10(mol/mol)
-    ds['priorpro'].values = np.log10(priorpro)
+    # Convert prior profile from mol/mol to LOGFUN(mol/mol)
+    ds['priorpro'].values = LOGFUN(priorpro)
     ds['priorpro'].attrs['units'] = PROUNIT
     ds['priorpro'].attrs['comment'] = 'A priori profile'
 
@@ -127,8 +134,8 @@ def translate(fin, ftr):
     ds = ds.sortby('time')
 
     # Finish up
-    ds = ds.drop(('datetime_utc', 'time_offset', 'year_fraction', 'pressure',
-        'altitude', 'x'))
+    ds = ds.drop(('datetime_utc', 'year_fraction', 'pressure', 'altitude',
+        'x'))
 
     ds.to_netcdf(ftr)
     ## Safer this way, crashes other ways on some machines
