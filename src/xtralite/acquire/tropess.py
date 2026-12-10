@@ -31,6 +31,7 @@ PASSEXS = (
     requests.exceptions.SSLError,
     requests.exceptions.ReadTimeout,
     requests.exceptions.ConnectTimeout,
+    requests.exceptions.ConnectionError,
 )
 
 
