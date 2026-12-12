@@ -41,14 +41,13 @@ def setup(jdnow, **xlargs):
 
     xlargs['translate'] = translate
 
-    # Apply default version if unspecified
-    if xlargs.get('ver', '*') == '*':
-        if jdnow < datetime(2021, 4, 1):
-            xlargs['ver'] = 'v1r'
-        elif jdnow < datetime(2026, 6, 1):
-            xlargs['ver'] = 'v1f'
-        else:
-            xlargs['ver'] = 'v2f'
+    # Set version based on date
+    if jdnow < datetime(2021, 4, 1):
+        xlargs['ver'] = 'v1r'
+    elif jdnow < datetime(2026, 6, 1):
+        xlargs['ver'] = 'v1f'
+    else:
+        xlargs['ver'] = 'v2f'
 
     xlargs = default.setup(jdnow, **xlargs)
 
