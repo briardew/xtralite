@@ -56,7 +56,7 @@ def translate(fin, ftr):
         {'units':'#', 'long_name':'vertical grid edge number'}))
     ds = ds.assign(peavg=(('nsound','nedge'), peavg, {'units':'hPa',
         'long_name':'Edge pressures of averaging kernel',
-        '_FillValue':FILLSING, 'missing_value':FILLSING}))
+        '_FillValue':FILLSING}))
 
     # Compute pressure thickness (dpavg) and pressure weighting function (pwf)
     dpavg = peavg[:,:-1] - peavg[:,1:]
@@ -80,17 +80,13 @@ def translate(fin, ftr):
         uncert = uncert + np.sum(pwf*obspro*uncpro[:,:,kk], axis=1)
 
     ds = ds.assign(obs=('nsound', obs, {'units':OBSUNIT,
-        'long_name':'Average column observation', '_FillValue':FILLSING,
-        'missing_value':FILLSING}))
+        'long_name':'Average column observation', '_FillValue':FILLSING}))
     ds = ds.assign(priorpro=(('nsound','navg'), priorpro, {'units':OBSUNIT,
-        'long_name':'Profile a priori', '_FillValue':FILLSING,
-        'missing_value':FILLSING}))
+        'long_name':'Profile a priori', '_FillValue':FILLSING}))
     ds = ds.assign(priorobs=('nsound', priorobs, {'units':OBSUNIT,
-        'long_name':'Average column a priori', '_FillValue':FILLSING,
-        'missing_value':FILLSING}))
+        'long_name':'Average column a priori', '_FillValue':FILLSING}))
     ds = ds.assign(uncert=('nsound', uncert, {'units':OBSUNIT,
-        'long_name':'Average column uncertainty', '_FillValue':FILLSING,
-        'missing_value':FILLSING}))
+        'long_name':'Average column uncertainty', '_FillValue':FILLSING}))
 
     # Assign column averaging kernel (avgker)
     avgkin = dsobs['averaging_kernel'].values
@@ -106,7 +102,7 @@ def translate(fin, ftr):
 
     ds = ds.assign(avgker=(('nsound','navg'), avgker,
         {'units':OBSUNIT+' / '+PROUNIT, 'long_name':'Averaging kernel',
-        '_FillValue':FILLSING, 'missing_value':FILLSING}))
+        '_FillValue':FILLSING}))
 
     # Convert prior profile from mol/mol to LOGFUN(mol/mol)
     ds['priorpro'].values = LOGFUN(priorpro)
@@ -134,8 +130,9 @@ def translate(fin, ftr):
     ds = ds.sortby('time')
 
     # Finish up
-    ds = ds.drop(('datetime_utc', 'year_fraction', 'pressure', 'altitude',
-        'x'))
+    ds = ds.drop_vars(['datetime_utc', 'year_fraction', 'pressure', 'altitude',
+        'x', 'xa', 'target_id', 'air_frac_col_p', 'x_col_p', 'x_col_p_error'],
+        errors='ignore')
 
     ds.to_netcdf(ftr)
     ## Safer this way, crashes other ways on some machines
