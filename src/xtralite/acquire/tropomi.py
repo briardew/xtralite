@@ -36,18 +36,17 @@ import netCDF4
 #import xarray as xr
 from xtralite.patches import xarray as xr
 
-VERDEF   = 'v2r'
 modname  = 'tropomi'
 varlist  = ['ch4', 'co', 'hcho', 'so2', 'no2', 'o3']
 satlist  = ['s5p']
 satday0  = [datetime(2018, 4,30)]
 namelist = [modname + '_' + vv for vv in varlist]
 
-# NB: This changes
-JDNRT = datetime(2022, 7,26)
+# These dates change, but rarely (every few years), and when they do,
+# it mucks up everything
+JDOFFL = datetime(2022, 7, 26)
+JD2TO3 = datetime(2026, 11, 9)
 
-SERVE = 'https://tropomi.gesdisc.eosdis.nasa.gov/data'
-WGETCMD = 'wget -nv'
 RMTMPS = True				# remove temporary files?
 RMORBS = True				# remove orbit files?
 
@@ -65,12 +64,16 @@ def setup(jdnow, **xlargs):
 
     xlargs = default.setup(jdnow, **xlargs)
 
-    # Fill unspecified version with default and
-    # flip to forward stream based on date
-    ver = xlargs['ver']
-    if ver == '*': ver = VERDEF
-    if ver == VERDEF and JDNRT <= jdnow: ver = VERDEF[:-1] + 'f'
-    xlargs['ver'] = ver
+    # Set version based on date unless NRT requested :(
+    ver = xlargs.get('ver', '*')
+    if ver[-1].lower() != 'n':
+        if jdnow < JDOFFL:
+            ver = 'v2r'
+        elif jdnow < JD2TO3:
+            ver = 'v2f'
+        else:
+            ver = 'v3f'
+        xlargs['ver'] = ver
 
     # Fill directory and filename templates (needs improvement)
     sat   = xlargs['sat']
@@ -192,7 +195,6 @@ def acquire(jdnow, **xlargs):
     dnow  = yrnow + str(jdnow.month).zfill(2) + str(jdnow.day).zfill(2)
 
     DLITE  = xlargs['daily']
-    DIRTMP = path.join(DLITE, 'tmp')
     DORBIT = DLITE[:-6] + '_orbit'
     FHOUT  = xlargs['fhout']
 
@@ -200,22 +202,6 @@ def acquire(jdnow, **xlargs):
     fout = path.join(DLITE, 'Y'+yrnow, FHOUT+dnow+FTAIL)
     if path.isfile(fout) and not xlargs.get('repro',False):
         return xlargs
-
-    # Set archive directory (ardir)
-    vardir = var.upper()
-    if vardir == 'O3': vardir = vardir + '_TOT'
-    ardir = (sat.upper() + '_TROPOMI_Level2/' + sat.upper() + '_L2__' +
-        vardir + '_' * (6 - len(vardir)))
-    # NB: v1L and v1H are deprecated
-    if ver[:3] == 'v1L':
-        ardir = ardir + '.1'
-        arver = '1'
-    elif ver[:3] == 'v1H':
-        ardir = ardir + '_HiR.1'
-        arver = '1'
-    elif ver[:2] == 'v2':
-        ardir = ardir + '_HiR.2'
-        arver = '2'
 
     # Set wildcard for files to download
     # NB: Sometimes TROPOMI reprocesses random days and I have no way of
@@ -232,33 +218,26 @@ def acquire(jdnow, **xlargs):
     # Download orbit files
     DORNOW = path.join(DORBIT, 'Y'+yrnow)
     makedirs(DORNOW, exist_ok=True)
-#   for mm in range(-1,2):
-#       pout = call(WGETCMD + ' --load-cookies ~/.urs_cookies ' +
-#           '--save-cookies ~/.urs_cookies ' +
-#           '--auth-no-challenge=on --keep-session-cookies ' +
-#           '--content-disposition ' + ' '.join(wgargs) + ' ' +
-#           SERVE + '/' + ardir + '/' + 
-#           (jdnow + timedelta(mm)).strftime('%Y/%j') + '/' +
-#           ' -A "' + fwild + '" -P ' + path.join(DORBIT, 'Y'+yrnow),
-#           shell=True)
     pout = call(['tropomi_download', varlo, jdnow.strftime('%Y-%m-%d'),
-        '--mode', fmode, '--ver', arver, '--output', DORNOW])
+        '--mode', fmode, '--ver', ver[1], '--output', DORNOW])
     if varlo == 'ch4':
         pout = call(['tropomi_blend', DORNOW,
             files('xtralite.acquire').joinpath('tropomi_model.pkl.gz')])
 
     # Convert orbit files into daily lite files
     # ---
+    # Make here since glob below wants DIRTMP to exist
+    DIRTMP = path.join(DLITE, 'tmp')
+    makedirs(DIRTMP, exist_ok=True)
+
     sound0 = 0
-    flist  = glob(path.join(DORNOW, fwild))
+    flist = glob(path.join(DORNOW, fwild))
     for ff in sorted(flist):
         # Create temporary filenames
         fone = ('_one' + FTAIL).join(ff.rsplit(FTAIL,1))
         ftwo = ('_two' + FTAIL).join(ff.rsplit(FTAIL,1))
         fone = fone.replace(DORNOW, DIRTMP, 1)
         ftwo = ftwo.replace(DORNOW, DIRTMP, 1)
-
-        makedirs(DIRTMP, exist_ok=True)
 
         # Create temporary file with the variables we need (fone) and
         # empty file with just the dimensions we need (ftwo)

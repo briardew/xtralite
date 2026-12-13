@@ -25,6 +25,7 @@ PASSEXS = (
     requests.exceptions.SSLError,
     requests.exceptions.ReadTimeout,
     requests.exceptions.ConnectTimeout,
+    requests.exceptions.ConnectionError,
 )
 
 token_url = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token'
